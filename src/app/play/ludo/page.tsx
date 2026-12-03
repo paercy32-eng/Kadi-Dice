@@ -19,11 +19,11 @@ export default function LudoArena() {
   const router = useRouter();
 
   useEffect(() => {
-    // 🚨 ROTATION LOGIC
+    // 🚨 ROTATION LOGIC (FIXED WITH 'as any')
     const lockOrientation = async () => {
       try {
-        if (screen.orientation && screen.orientation.lock) {
-          await screen.orientation.lock('landscape');
+        if (screen.orientation && (screen.orientation as any).lock) {
+          await (screen.orientation as any).lock('landscape');
         }
       } catch (error) { console.log("Orientation lock not supported."); }
     };
