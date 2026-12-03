@@ -19,10 +19,11 @@ export default function MatatuArena() {
   const router = useRouter();
 
   useEffect(() => {
+    // 🚨 ROTATION LOGIC (FIXED WITH 'as any')
     const lockOrientation = async () => {
       try {
-        if (screen.orientation && screen.orientation.lock) {
-          await screen.orientation.lock('landscape');
+        if (screen.orientation && (screen.orientation as any).lock) {
+          await (screen.orientation as any).lock('landscape');
         }
       } catch (error) { console.log("Orientation lock not supported."); }
     };
@@ -75,7 +76,6 @@ export default function MatatuArena() {
     }
   };
 
-  // Animate the rounds one by one for suspense
   const animateRounds = (history: any[]) => {
     let index = 0;
     const interval = setInterval(() => {
@@ -85,7 +85,7 @@ export default function MatatuArena() {
         clearInterval(interval);
         setPlaying(false);
       }
-    }, 1500); // 1.5 seconds per round
+    }, 1500); 
   };
 
   if (isPortrait) {
