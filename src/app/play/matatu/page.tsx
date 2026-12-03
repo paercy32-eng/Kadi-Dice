@@ -19,7 +19,6 @@ export default function MatatuArena() {
   const router = useRouter();
 
   useEffect(() => {
-    // 🚨 ROTATION LOGIC (FIXED WITH 'as any')
     const lockOrientation = async () => {
       try {
         if (screen.orientation && (screen.orientation as any).lock) {
@@ -29,9 +28,23 @@ export default function MatatuArena() {
     };
     lockOrientation();
 
-    const checkOrientation = () => setIsPortrait(window.innerHeight > window.innerWidth);
-    window.addEventListener('resize', checkOrientation);
-    checkOrientation();
+    // 🚨 FIXED ORIENTATION DETECTION
+    const mediaQuery = window.matchMedia("(orientation: portrait)");
+    
+    const handleOrientationChange = (e: MediaQueryListEvent | MediaQueryList) => {
+      setIsPortrait(e.matches);
+    };
+    
+    // Initial check
+    handleOrientationChange(mediaQuery);
+    
+    // Listen for changes
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener('change', handleOrientationChange);
+    } else {
+      // Fallback for older browsers
+      mediaQuery.addListener(handleOrientationChange);
+    }
 
     const fetchLeagues = async () => {
       const { data: { user } } = await supabase.auth.getUser();
@@ -43,7 +56,13 @@ export default function MatatuArena() {
     };
     fetchLeagues();
 
-    return () => window.removeEventListener('resize', checkOrientation);
+    return () => {
+      if (mediaQuery.removeEventListener) {
+        mediaQuery.removeEventListener('change', handleOrientationChange);
+      } else {
+        mediaQuery.removeListener(handleOrientationChange);
+      }
+    };
   }, [router, supabase]);
 
   const playGame = async (league: any) => {
