@@ -19,7 +19,6 @@ export default function LudoArena() {
   const router = useRouter();
 
   useEffect(() => {
-    // 🚨 ROTATION LOGIC (FIXED WITH 'as any')
     const lockOrientation = async () => {
       try {
         if (screen.orientation && (screen.orientation as any).lock) {
@@ -29,22 +28,38 @@ export default function LudoArena() {
     };
     lockOrientation();
 
-    const checkOrientation = () => setIsPortrait(window.innerHeight > window.innerWidth);
-    window.addEventListener('resize', checkOrientation);
-    checkOrientation();
+    // 🚨 FIXED ORIENTATION DETECTION
+    const mediaQuery = window.matchMedia("(orientation: portrait)");
+    
+    const handleOrientationChange = (e: MediaQueryListEvent | MediaQueryList) => {
+      setIsPortrait(e.matches);
+    };
+    
+    handleOrientationChange(mediaQuery);
+    
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener('change', handleOrientationChange);
+    } else {
+      mediaQuery.addListener(handleOrientationChange);
+    }
 
     const fetchLeagues = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return router.push('/login');
 
-      // Fetch Ludo leagues specifically
       const { data } = await supabase.from('leagues').select('*').eq('game_type', 'Ludo').order('league_number', { ascending: true });
       if (data) setLeagues(data);
       setLoading(false);
     };
     fetchLeagues();
 
-    return () => window.removeEventListener('resize', checkOrientation);
+    return () => {
+      if (mediaQuery.removeEventListener) {
+        mediaQuery.removeEventListener('change', handleOrientationChange);
+      } else {
+        mediaQuery.removeListener(handleOrientationChange);
+      }
+    };
   }, [router, supabase]);
 
   const playGame = async (league: any) => {
@@ -107,7 +122,6 @@ export default function LudoArena() {
   return (
     <div style={{ backgroundColor: '#0d0b14', minHeight: '100vh', color: 'white', padding: '20px' }}>
       
-      {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: '20px' }}>
         <button onClick={() => router.push('/dashboard')} style={{ background: 'none', border: 'none', color: '#fbbf24', cursor: 'pointer', marginRight: '15px' }}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
@@ -115,41 +129,26 @@ export default function LudoArena() {
         <h1 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.8rem', margin: 0, color: '#fbbf24' }}>Ludo Dice Leagues</h1>
       </div>
 
-      {/* Leagues List */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
         {leagues.map((league) => (
           <div key={league.id} style={{ background: '#1e1b2e', border: '1px solid rgba(251, 191, 36, 0.3)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column' }}>
-            
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
               <h3 style={{ color: '#fbbf24', fontSize: '1.2rem', margin: 0 }}>League {league.league_number}</h3>
-              <span style={{ fontSize: '0.8rem', background: 'rgba(168, 85, 247, 0.2)', color: '#a855f7', padding: '4px 8px', borderRadius: '8px', fontWeight: 'bold' }}>
-                {league.max_players} Players
-              </span>
+              <span style={{ fontSize: '0.8rem', background: 'rgba(168, 85, 247, 0.2)', color: '#a855f7', padding: '4px 8px', borderRadius: '8px', fontWeight: 'bold' }}>{league.max_players} Players</span>
             </div>
-
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
                 <span style={{ color: '#9ca3af', fontSize: '0.9rem' }}>Entry Fee:</span>
                 <span style={{ color: '#fff', fontWeight: 'bold' }}>{league.entry_fee.toLocaleString()} UGX</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
-                <span style={{ color: '#9ca3af', fontSize: '0.9rem' }}>Matches:</span>
-                <span style={{ color: '#fff', fontWeight: 'bold' }}>{league.total_matches}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '15px' }}>
                 <span style={{ color: '#9ca3af', fontSize: '0.9rem' }}>Final Prize:</span>
                 <span style={{ color: '#a855f7', fontWeight: 'bold' }}>{league.final_prize.toLocaleString()} UGX</span>
               </div>
             </div>
-
-            <button 
-              onClick={() => playGame(league)} 
-              disabled={playing}
-              style={{ width: '100%', padding: '12px', borderRadius: '8px', border: 'none', background: playing ? '#b45309' : '#fbbf24', color: 'black', fontWeight: 'bold', cursor: playing ? 'not-allowed' : 'pointer' }}
-            >
+            <button onClick={() => playGame(league)} disabled={playing} style={{ width: '100%', padding: '12px', borderRadius: '8px', border: 'none', background: playing ? '#b45309' : '#fbbf24', color: 'black', fontWeight: 'bold', cursor: playing ? 'not-allowed' : 'pointer' }}>
               {playing ? 'Rolling...' : `Play League ${league.league_number}`}
             </button>
-
           </div>
         ))}
       </div>
