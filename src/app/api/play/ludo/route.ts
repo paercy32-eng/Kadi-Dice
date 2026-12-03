@@ -11,23 +11,26 @@ export async function POST(req: Request) {
   try {
     const { leagueId, userId } = await req.json();
 
+    if (!leagueId || !userId) throw new Error("Missing user or league data.");
+
     // 1. Fetch League Details
-    const { data: league } = await supabaseAdmin
+    const { data: league, error: leagueError } = await supabaseAdmin
       .from('leagues')
       .select('*')
       .eq('id', leagueId)
       .single();
 
-    if (!league || league.game_type !== 'Ludo') throw new Error("Ludo League not found");
+    if (leagueError || !league) throw new Error("League not found. Please refresh.");
+    if (league.game_type !== 'Ludo') throw new Error("Invalid game type.");
 
-    // 2. Fetch User and check balance
-    const { data: profile } = await supabaseAdmin
+    // 2. Fetch User
+    const { data: profile, error: profileError } = await supabaseAdmin
       .from('profiles')
       .select('balance, full_name')
       .eq('id', userId)
       .single();
 
-    if (!profile) throw new Error("User not found");
+    if (profileError || !profile) throw new Error("User profile not found.");
     if (profile.balance < league.entry_fee) throw new Error("Insufficient balance to enter this league.");
 
     // 3. Deduct Entry Fee
@@ -43,39 +46,34 @@ export async function POST(req: Request) {
 
     // 4. Generate Bots and Run Simulation
     const totalPlayers = league.max_players;
-    let players: string[] = [profile.full_name];
+    let players: string[] = [profile.full_name || "You"];
     
-    // Add bots
     for (let i = 1; i < totalPlayers; i++) {
-      players.push(`Bot ${Math.floor(Math.random() * 1000)}`);
+      players.push(`Bot ${Math.floor(100 + Math.random() * 900)}`);
     }
 
-    // Shuffle players
     players = players.sort(() => Math.random() - 0.5);
 
     let userAlive = true;
     let totalWinnings = 0;
     let matchHistory = [];
 
-    // Run elimination rounds (Rolling the dice)
     let round = 1;
     while (players.length > 1 && userAlive) {
-      // Pick a random loser based on the dice roll
       const loserIndex = Math.floor(Math.random() * players.length);
       const loser = players[loserIndex];
 
       matchHistory.push({
         round,
-        playersRemaining: [...players],
+        remainingPlayers: [...players],
         loser,
-        userSurvived: loser !== profile.full_name
+        userSurvived: loser !== (profile.full_name || "You")
       });
 
-      if (loser === profile.full_name) {
+      if (loser === (profile.full_name || "You")) {
         userAlive = false; 
         break;
       } else {
-        // User survived, give them a random match win
         const matchBonus = Math.floor(Math.random() * (league.random_win_max - league.random_win_min + 1)) + league.random_win_min;
         totalWinnings += matchBonus;
         
@@ -84,15 +82,11 @@ export async function POST(req: Request) {
       }
     }
 
-    // If user survived all matches, they win the final prize
-    if (userAlive) {
-      totalWinnings += league.final_prize;
-    }
+    if (userAlive) totalWinnings += league.final_prize;
 
     // 5. Pay out the winnings
     if (totalWinnings > 0) {
-      const finalBalance = newBalance + totalWinnings;
-      await supabaseAdmin.from('profiles').update({ balance: finalBalance }).eq('id', userId);
+      await supabaseAdmin.from('profiles').update({ balance: newBalance + totalWinnings }).eq('id', userId);
       
       await supabaseAdmin.from('transactions').insert({
         user_id: userId,
@@ -104,7 +98,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      entryFee: league.entry_fee,
       totalWinnings,
       userAlive,
       matchHistory
