@@ -9,100 +9,35 @@ const supabaseAdmin = createClient(
 
 export async function POST(req: Request) {
   try {
-    const { leagueId, userId } = await req.json();
+    const { leagueId, userId, action, prize } = await req.json();
 
-    if (!leagueId || !userId) throw new Error("Missing user or league data.");
-
-    // 1. Fetch League Details (Case insensitive fallback)
-    const { data: league, error: leagueError } = await supabaseAdmin
-      .from('leagues')
-      .select('*')
-      .eq('id', leagueId)
-      .single();
-
-    if (leagueError || !league) throw new Error("League not found. Please refresh.");
+    // 1. Fetch League Details
+    const { data: league } = await supabaseAdmin.from('leagues').select('*').eq('id', leagueId).single();
+    if (!league) throw new Error("League not found");
 
     // 2. Fetch User
-    const { data: profile, error: profileError } = await supabaseAdmin
-      .from('profiles')
-      .select('balance, full_name')
-      .eq('id', userId)
-      .single();
+    const { data: profile } = await supabaseAdmin.from('profiles').select('balance').eq('id', userId).single();
+    if (!profile) throw new Error("User not found");
 
-    if (profileError || !profile) throw new Error("User profile not found.");
-    if (profile.balance < league.entry_fee) throw new Error("Insufficient balance to enter this league.");
-
-    // 3. Deduct Entry Fee
-    const newBalance = profile.balance - league.entry_fee;
-    await supabaseAdmin.from('profiles').update({ balance: newBalance }).eq('id', userId);
-    
-    // Log transaction
-    await supabaseAdmin.from('transactions').insert({
-      user_id: userId,
-      type: 'entry_fee',
-      amount: league.entry_fee,
-      status: 'completed'
-    });
-
-    // 4. Generate Bots
-    const totalPlayers = league.max_players;
-    let players: string[] = [profile.full_name || "You"];
-    
-    for (let i = 1; i < totalPlayers; i++) {
-      players.push(`Bot ${Math.floor(100 + Math.random() * 900)}`);
-    }
-
-    players = players.sort(() => Math.random() - 0.5); // Shuffle
-
-    let userAlive = true;
-    let totalWinnings = 0;
-    let matchHistory = [];
-
-    // 5. Run Simulation
-    let round = 1;
-    while (players.length > 1 && userAlive) {
-      const loserIndex = Math.floor(Math.random() * players.length);
-      const loser = players[loserIndex];
-
-      matchHistory.push({
-        round,
-        remainingPlayers: [...players],
-        loser,
-        userSurvived: loser !== (profile.full_name || "You")
-      });
-
-      if (loser === (profile.full_name || "You")) {
-        userAlive = false; 
-        break;
-      } else {
-        const matchBonus = Math.floor(Math.random() * (league.random_win_max - league.random_win_min + 1)) + league.random_win_min;
-        totalWinnings += matchBonus;
-        
-        players.splice(loserIndex, 1);
-        round++;
-      }
-    }
-
-    if (userAlive) totalWinnings += league.final_prize;
-
-    // 6. Payout
-    if (totalWinnings > 0) {
-      await supabaseAdmin.from('profiles').update({ balance: newBalance + totalWinnings }).eq('id', userId);
+    // --- HANDLE ENTRY ---
+    if (action === 'enter') {
+      if (profile.balance < league.entry_fee) throw new Error("Insufficient balance.");
       
-      await supabaseAdmin.from('transactions').insert({
-        user_id: userId,
-        type: 'game_win',
-        amount: totalWinnings,
-        status: 'completed'
-      });
+      await supabaseAdmin.from('profiles').update({ balance: profile.balance - league.entry_fee }).eq('id', userId);
+      await supabaseAdmin.from('transactions').insert({ user_id: userId, type: 'entry_fee', amount: league.entry_fee, status: 'completed' });
+      
+      return NextResponse.json({ success: true, message: 'Entry successful' });
     }
 
-    return NextResponse.json({
-      success: true,
-      totalWinnings,
-      userAlive,
-      matchHistory
-    });
+    // --- HANDLE WIN ---
+    if (action === 'win') {
+      await supabaseAdmin.from('profiles').update({ balance: profile.balance + prize }).eq('id', userId);
+      await supabaseAdmin.from('transactions').insert({ user_id: userId, type: 'game_win', amount: prize, status: 'completed' });
+      
+      return NextResponse.json({ success: true, message: 'Winnings credited' });
+    }
+
+    return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
 
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 400 });
