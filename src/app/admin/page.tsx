@@ -15,16 +15,29 @@ export default function AdminDashboard() {
   useEffect(() => {
     const checkAdminAndFetchData = async () => {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return router.push('/login');
-
-      // Check if user is admin
-      const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).single();
-      if (profile?.role !== 'admin') {
-        alert('Access Denied.');
-        return router.push('/dashboard');
+      
+      if (!user) {
+        router.push('/login');
+        return;
       }
 
-      // Fetch KPIs in parallel
+      // Check role with detailed logging
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('role, full_name')
+        .eq('id', user.id)
+        .single();
+
+      console.log("Logged in User ID:", user.id);
+      console.log("Profile Data from DB:", profile);
+
+      if (error || profile?.role !== 'admin') {
+        alert(`Access Denied.\n\nYour registered name is: ${profile?.full_name || 'Unknown'}\nYour role in database is: ${profile?.role || 'No Role'}\n\nPlease ensure you logged in with the correct Admin account.`);
+        router.push('/dashboard');
+        return;
+      }
+
+      // Fetch KPIs
       const [usersRes, depositsRes, withdrawalsRes, feesRes, activeRes] = await Promise.all([
         supabase.from('profiles').select('*', { count: 'exact', head: true }),
         supabase.from('transactions').select('amount').eq('type', 'deposit'),
@@ -50,7 +63,7 @@ export default function AdminDashboard() {
     checkAdminAndFetchData();
   }, [router, supabase]);
 
-  if (loading) return <div style={{ color: '#a855f7', padding: '50px', textAlign: 'center', backgroundColor: '#0d0b14', minHeight: '100vh' }}>Loading Admin Data...</div>;
+  if (loading) return <div style={{ color: '#a855f7', padding: '50px', textAlign: 'center', backgroundColor: '#0d0b14', minHeight: '100vh' }}>Checking Admin Access...</div>;
 
   return (
     <div style={{ backgroundColor: '#0d0b14', minHeight: '100vh', color: 'white', padding: '20px' }}>
@@ -60,7 +73,6 @@ export default function AdminDashboard() {
         <button onClick={() => router.push('/dashboard')} style={{ background: 'transparent', border: '1px solid #ef4444', color: '#ef4444', padding: '8px 15px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: 'bold' }}>Exit</button>
       </div>
 
-      {/* KPI Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginBottom: '30px' }}>
         <div style={{ background: '#1e1b2e', padding: '20px', borderRadius: '12px', border: '1px solid #333' }}>
           <p style={{ margin: '0 0 5px 0', fontSize: '0.8rem', color: '#9ca3af' }}>Total Users</p>
@@ -88,7 +100,6 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* Menu */}
       <h2 style={{ fontSize: '1.2rem', marginBottom: '15px' }}>Management</h2>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
         <Link href="/admin/users" style={{ textDecoration: 'none' }}>
