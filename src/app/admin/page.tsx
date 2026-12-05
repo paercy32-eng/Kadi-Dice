@@ -21,18 +21,16 @@ export default function AdminDashboard() {
         return;
       }
 
-      // Check role with detailed logging
+      // Check role
       const { data: profile, error } = await supabase
         .from('profiles')
         .select('role, full_name')
         .eq('id', user.id)
         .single();
 
-      console.log("Logged in User ID:", user.id);
-      console.log("Profile Data from DB:", profile);
-
       if (error || profile?.role !== 'admin') {
-        alert(`Access Denied.\n\nYour registered name is: ${profile?.full_name || 'Unknown'}\nYour role in database is: ${profile?.role || 'No Role'}\n\nPlease ensure you logged in with the correct Admin account.`);
+        // 🚨 THIS ALERT WILL SHOW YOUR EXACT USER ID
+        alert(`Access Denied.\n\nYour User ID is: ${user.id}\nYour registered name is: ${profile?.full_name || 'Unknown'}\nYour role is: ${profile?.role || 'No Role'}`);
         router.push('/dashboard');
         return;
       }
