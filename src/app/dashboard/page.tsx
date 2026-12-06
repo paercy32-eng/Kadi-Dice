@@ -20,7 +20,13 @@ export default function Dashboard() {
         return;
       }
 
-      // 🚨 Fetch profile AND check Auth metadata for the name
+      // 🚨 FIX: Get name directly from Auth Metadata first
+      const authName = user.user_metadata?.full_name;
+      if (authName) {
+        setUserName(authName);
+      }
+
+      // Fetch balance from database
       const { data } = await supabase
         .from('profiles')
         .select('full_name, balance')
@@ -29,10 +35,12 @@ export default function Dashboard() {
         
       if (data) {
         setProfile(data);
-        // If the DB name is empty, try the Auth metadata, then fallback to 'Player'
-        const nameToDisplay = data.full_name || user.user_metadata?.full_name || 'Player';
-        setUserName(nameToDisplay);
+        // If the database has a name, use it. Otherwise, keep the Auth name.
+        if (data.full_name && data.full_name.trim() !== '') {
+          setUserName(data.full_name);
+        }
       }
+      
       setLoading(false);
     };
     
@@ -53,7 +61,7 @@ export default function Dashboard() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
         <div>
           <p style={{ color: '#9ca3af', fontSize: '0.8rem', margin: 0 }}>Welcome back,</p>
-          <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.5rem', margin: 0, color: '#fff' }}>
+          <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.5rem', margin: 0, color: '#fff', textTransform: 'capitalize' }}>
             {userName}
           </h2>
         </div>
