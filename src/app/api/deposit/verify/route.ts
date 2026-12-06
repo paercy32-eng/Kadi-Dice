@@ -17,18 +17,23 @@ export async function POST(req: Request) {
 
     if (!transactionId) throw new Error("Missing transaction ID");
 
-    // 1. Ask PesaJet for the status
+    // Ask PesaJet for the status
     const payment = await pesajet.payments.get(transactionId);
-    const status = String(payment.status).toUpperCase();
+    
+    // 🚨 LOG EXACTLY WHAT PESAJET RETURNS
+    console.log("PesaJet Get Response:", payment);
 
-    console.log(`Verifying ${transactionId}. Status: ${status}`);
+    const rawStatus = String(payment.status).toUpperCase();
 
-    // 2. Check if completed
-    if (status !== 'COMPLETED' && status !== 'SUCCESSFUL') {
-      return NextResponse.json({ success: false, status: status });
+    // Check if completed (accept multiple variations)
+    const isPaid = rawStatus === 'COMPLETED' || rawStatus === 'SUCCESSFUL' || rawStatus === 'SUCCESS';
+
+    if (!isPaid) {
+      // Return the raw status to the frontend so we can see it!
+      return NextResponse.json({ success: false, status: rawStatus });
     }
 
-    // 3. Mark deposit as completed (only if it's still pending)
+    // Mark deposit as completed
     const { data: deposit, error } = await supabaseAdmin
       .from('pending_deposits')
       .update({ status: 'completed' })
@@ -38,11 +43,9 @@ export async function POST(req: Request) {
       .single();
 
     if (error || !deposit) {
-      // If no row updated, it was already processed
       return NextResponse.json({ success: true, message: 'Already processed' });
     }
 
-    // 4. Fetch user profile
     const { data: profile } = await supabaseAdmin
       .from('profiles')
       .select('balance')
@@ -51,13 +54,11 @@ export async function POST(req: Request) {
 
     if (!profile) throw new Error("User not found");
 
-    // 5. Credit the balance
     await supabaseAdmin
       .from('profiles')
       .update({ balance: Number(profile.balance) + Number(deposit.amount) })
       .eq('id', deposit.user_id);
 
-    // 6. Log the transaction
     await supabaseAdmin
       .from('transactions')
       .insert({
