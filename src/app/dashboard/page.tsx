@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 
 export default function Dashboard() {
   const [profile, setProfile] = useState<any>(null);
@@ -41,7 +40,7 @@ export default function Dashboard() {
   if (loading) return <div style={{ color: '#a855f7', padding: '50px', textAlign: 'center', backgroundColor: '#0d0b14', minHeight: '100vh' }}>Loading...</div>;
 
   return (
-    <div style={{ backgroundColor: '#0d0b14', minHeight: '100vh', color: 'white', padding: '20px' }}>
+    <div style={{ backgroundColor: '#0d0b14', minHeight: '100vh', color: 'white', padding: '20px', paddingBottom: '40px' }}>
       
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
@@ -76,15 +75,15 @@ export default function Dashboard() {
         </h1>
         
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
-          <button style={{ background: '#a855f7', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', flex: 1 }}>Recharge</button>
-          <button style={{ background: 'transparent', color: '#a855f7', border: '1px solid #a855f7', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', flex: 1 }}>Withdraw</button>
+          <button onClick={() => router.push('/deposit')} style={{ background: '#a855f7', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', flex: 1 }}>Recharge</button>
+          <button onClick={() => router.push('/withdraw')} style={{ background: 'transparent', color: '#a855f7', border: '1px solid #a855f7', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', flex: 1 }}>Withdraw</button>
         </div>
       </div>
 
       {/* Games */}
       <h3 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.3rem', marginBottom: '15px' }}>Select Game</h3>
       
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '30px' }}>
         
         {/* Matatu */}
         <button 
@@ -125,6 +124,50 @@ export default function Dashboard() {
         </button>
 
       </div>
+
+      {/* 🚨 NEW: Community & Support Section */}
+      <h3 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.3rem', marginBottom: '15px' }}>Community & Support</h3>
+      
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
+        
+        {/* Join Group */}
+        <a 
+          href="https://t.me/+KyQ3Jwjh2aw1NWE0" 
+          target="_blank" 
+          rel="noopener noreferrer"
+          style={{ 
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+            background: '#1e1b2e', border: '1px solid #a855f7', borderRadius: '16px', 
+            padding: '20px', textDecoration: 'none', color: 'white'
+          }}
+        >
+          <div style={{ width: '50px', height: '50px', borderRadius: '50%', background: 'rgba(168, 85, 247, 0.2)', display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '10px' }}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="#a855f7"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+          </div>
+          <span style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>Join Group</span>
+          <span style={{ fontSize: '0.7rem', color: '#9ca3af', marginTop: '5px', textAlign: 'center' }}>Updates & Announcements</span>
+        </a>
+
+        {/* Customer Service */}
+        <a 
+          href="https://t.me/aaaaa565800" 
+          target="_blank" 
+          rel="noopener noreferrer"
+          style={{ 
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+            background: '#1e1b2e', border: '1px solid #fbbf24', borderRadius: '16px', 
+            padding: '20px', textDecoration: 'none', color: 'white'
+          }}
+        >
+          <div style={{ width: '50px', height: '50px', borderRadius: '50%', background: 'rgba(251, 191, 36, 0.2)', display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '10px' }}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="#fbbf24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+          </div>
+          <span style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>Customer Service</span>
+          <span style={{ fontSize: '0.7rem', color: '#9ca3af', marginTop: '5px', textAlign: 'center' }}>Need help? Chat with us</span>
+        </a>
+
+      </div>
+
     </div>
   );
 }
