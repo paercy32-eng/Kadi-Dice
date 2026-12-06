@@ -6,14 +6,27 @@ import { useRouter } from 'next/navigation';
 
 // --- CARD TYPES & HELPERS ---
 const SUITS = ['♠', '♥', '♦', '♣'];
-const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', 'JOKER'];
 const BOT_NAMES = ['Alex', 'Sarah', 'John', 'Emma', 'David', 'Lisa', 'Michael', 'Chloe'];
+
+const LEAGUE_BACKGROUNDS: { [key: number]: string } = {
+  1: 'linear-gradient(135deg, #0f5132, #052e16)', // Green felt
+  2: 'linear-gradient(135deg, #1e3a8a, #172554)', // Blue felt
+  3: 'linear-gradient(135deg, #7f1d1d, #450a0a)', // Red felt
+  4: 'linear-gradient(135deg, #4c1d95, #2e1065)', // Purple felt
+  5: 'linear-gradient(135deg, #78350f, #431407)', // Brown/Gold felt
+  6: 'linear-gradient(135deg, #000000, #1f2937)', // VIP Black felt
+};
 
 type CardType = { suit: string; rank: string; id: string };
 
 const createDeck = () => {
   let deck: CardType[] = [];
-  SUITS.forEach(suit => RANKS.forEach(rank => deck.push({ suit, rank, id: Math.random().toString() })));
+  // Standard cards
+  SUITS.forEach(suit => RANKS.filter(r => r !== 'JOKER').forEach(rank => deck.push({ suit, rank, id: Math.random().toString() })));
+  // Add 2 Jokers
+  deck.push({ suit: 'WILD', rank: 'JOKER', id: Math.random().toString() });
+  deck.push({ suit: 'WILD', rank: 'JOKER', id: Math.random().toString() });
   return deck.sort(() => Math.random() - 0.5);
 };
 
@@ -32,9 +45,10 @@ export default function MatatuGame() {
   const [gameState, setGameState] = useState<'lobby' | 'playing' | 'gameover'>('lobby');
   const [deck, setDeck] = useState<CardType[]>([]);
   const [discard, setDiscard] = useState<CardType[]>([]);
-  const [hands, setHands] = useState<CardType[][]>([]); // [0] = User, [1-4] = Bots
+  const [hands, setHands] = useState<CardType[][]>([]); 
   const [botNames, setBotNames] = useState<string[]>([]);
   const [currentTurn, setCurrentTurn] = useState(0);
+  const [direction, setDirection] = useState(1); // 1 = normal, -1 = reversed
   const [cutSuit, setCutSuit] = useState('');
   const [drawPenalty, setDrawPenalty] = useState(0);
   const [winnerMsg, setWinnerMsg] = useState('');
@@ -45,7 +59,6 @@ export default function MatatuGame() {
   const winAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    // Initialize Win Sound
     winAudioRef.current = new Audio('https://assets.mixkit.co/active_storage/sfx/2013/2013-preview.mp3');
 
     const mediaQuery = window.matchMedia("(orientation: portrait)");
@@ -84,7 +97,6 @@ export default function MatatuGame() {
     if (!selectedLeague) return;
 
     try {
-      // 1. Deduct Fee via API (Only happens when Confirm is clicked)
       const { data: { user } } = await supabase.auth.getUser();
       const res = await fetch('/api/play/matatu', {
         method: 'POST',
@@ -94,23 +106,22 @@ export default function MatatuGame() {
       const data = await res.json();
       if (!data.success) throw new Error(data.error);
 
-      // 2. Setup Game & Deal Cards
       const newDeck = createDeck();
       const newHands = [];
       for (let i = 0; i < 5; i++) {
-        newHands.push(newDeck.splice(0, 7)); // Deal 7 cards to 5 players
+        newHands.push(newDeck.splice(0, 7)); 
       }
       const firstDiscard = newDeck.pop()!;
       
-      // 3. Pick Random Bot Names
       const shuffledNames = [...BOT_NAMES].sort(() => 0.5 - Math.random()).slice(0, 4);
 
       setDeck(newDeck);
       setHands(newHands);
       setBotNames(shuffledNames);
       setDiscard([firstDiscard]);
-      setCutSuit(firstDiscard.suit);
+      setCutSuit(firstDiscard.suit === 'WILD' ? '♠' : firstDiscard.suit);
       setCurrentTurn(0);
+      setDirection(1);
       setDrawPenalty(0);
       setGameState('playing');
       setUserBalance(prev => prev - selectedLeague.entry_fee);
@@ -122,7 +133,8 @@ export default function MatatuGame() {
 
   // --- GAME LOGIC ---
   const isValidMove = (card: CardType, topCard: CardType) => {
-    if (drawPenalty > 0) return card.rank === '2'; 
+    if (card.rank === 'JOKER') return true;
+    if (drawPenalty > 0) return card.rank === '2' || card.rank === '3' || card.rank === 'JOKER';
     if (card.suit === 'A' || card.rank === 'A') return true; 
     if (card.suit === topCard.suit) return true;
     if (card.rank === topCard.rank) return true;
@@ -136,7 +148,7 @@ export default function MatatuGame() {
     const topCard = discard[discard.length - 1];
 
     if (!isValidMove(card, topCard)) {
-      if (playerIndex === 0) setErrorMsg("Invalid move. Match the suit or rank.");
+      if (playerIndex === 0) setErrorMsg("Invalid move. Match suit/rank, or stack a 2/3/Joker.");
       return;
     }
 
@@ -147,8 +159,23 @@ export default function MatatuGame() {
     setHands(newHands);
     setDiscard(prev => [...prev, card]);
 
-    let nextTurn = (currentTurn + 1) % 5;
-    let extraTurn = false;
+    // Determine next turn based on card effect
+    let step = 1;
+    let newDirection = direction;
+    let newPenalty = drawPenalty;
+
+    if (card.rank === 'J') {
+        newDirection = direction * -1;
+        setDirection(newDirection);
+    } else if (card.rank === '8') {
+        step = 2; // Skip next player
+    }
+
+    if (card.rank === '2') newPenalty += 2;
+    if (card.rank === '3') newPenalty += 3;
+    if (card.rank === 'JOKER') newPenalty += 5;
+    
+    setDrawPenalty(newPenalty);
 
     if (card.rank === 'A') {
         if (playerIndex === 0) {
@@ -158,9 +185,6 @@ export default function MatatuGame() {
             setCutSuit(SUITS[Math.floor(Math.random() * 4)]); 
         }
     }
-
-    if (card.rank === '2') setDrawPenalty(prev => prev + 2);
-    if (card.rank === '8' || card.rank === 'J') extraTurn = true;
     
     if (card.rank === '7' && card.suit === cutSuit) {
         endGame("CUT! Round Ended", playerIndex);
@@ -172,7 +196,8 @@ export default function MatatuGame() {
         return;
     }
 
-    setCurrentTurn(extraTurn ? playerIndex : nextTurn);
+    let nextTurn = (playerIndex + (step * newDirection) + 5) % 5;
+    setCurrentTurn(nextTurn);
   };
 
   const drawCard = () => {
@@ -181,25 +206,25 @@ export default function MatatuGame() {
     let currentDeck = [...deck];
     let currentDiscard = [...discard];
 
-    if (currentDeck.length === 0) {
+    if (currentDeck.length < (drawPenalty > 0 ? drawPenalty : 1)) {
       const topCard = currentDiscard.pop()!;
       currentDeck = currentDiscard.sort(() => Math.random() - 0.5); 
       currentDiscard = [topCard]; 
     }
 
-    const drawnCard = currentDeck.pop()!;
     const newHands = [...hands];
-    newHands[0].push(drawnCard);
-    
-    if (drawPenalty > 0) {
-      for(let i=0; i<drawPenalty-1; i++) newHands[0].push(currentDeck.pop()!);
-      setDrawPenalty(0);
+    let cardsToDraw = drawPenalty > 0 ? drawPenalty : 1;
+
+    for (let i = 0; i < cardsToDraw; i++) {
+        if (currentDeck.length === 0) break;
+        newHands[0].push(currentDeck.pop()!);
     }
 
     setDeck(currentDeck);
     setDiscard(currentDiscard);
     setHands(newHands);
-    setCurrentTurn(1); 
+    setDrawPenalty(0); // Reset penalty
+    setCurrentTurn((0 + direction + 5) % 5); // Pass turn
   };
 
   const endGame = async (msg: string, winnerIndex: number) => {
@@ -233,22 +258,33 @@ export default function MatatuGame() {
         if (validCards.length > 0) {
           handlePlayCard(validCards[0], currentTurn);
         } else {
+          // Bot must draw
           let currentDeck = [...deck];
-          if (currentDeck.length === 0) {
+          if (currentDeck.length < (drawPenalty > 0 ? drawPenalty : 1)) {
              const top = discard[discard.length - 1];
              currentDeck = discard.slice(0, -1).sort(() => Math.random() - 0.5);
              setDiscard([top]);
           }
+          
           const newHands = [...hands];
-          newHands[currentTurn].push(currentDeck.pop()!);
+          let cardsToDraw = drawPenalty > 0 ? drawPenalty : 1;
+          for (let i = 0; i < cardsToDraw; i++) {
+             if (currentDeck.length === 0) break;
+             newHands[currentTurn].push(currentDeck.pop()!);
+          }
+          
           setDeck(currentDeck);
           setHands(newHands);
-          setCurrentTurn((currentTurn + 1) % 5);
+          setDrawPenalty(0);
+          
+          let step = 1; // Normal turn advance
+          let nextTurn = (currentTurn + (step * direction) + 5) % 5;
+          setCurrentTurn(nextTurn);
         }
       }, 1500); 
       return () => clearTimeout(timer);
     }
-  }, [currentTurn, gameState, hands, deck, discard]);
+  }, [currentTurn, gameState, hands, deck, discard, drawPenalty, direction]);
 
   const selectSuit = (suit: string) => {
     setCutSuit(suit);
@@ -257,7 +293,7 @@ export default function MatatuGame() {
     if (hands[0].length === 0) {
         endGame("YOU WON!", 0);
     } else {
-        setCurrentTurn(1); 
+        setCurrentTurn((0 + direction + 5) % 5); 
     }
   };
 
@@ -267,9 +303,11 @@ export default function MatatuGame() {
 
   if (loading) return <div style={{ color: '#a855f7', padding: '50px', textAlign: 'center', height: '100vh' }}>Loading...</div>;
 
+  const currentBg = selectedLeague ? LEAGUE_BACKGROUNDS[selectedLeague.league_number] : '#0d0b14';
+
   // --- UI RENDERING ---
   return (
-    <div style={{ backgroundColor: '#0d0b14', minHeight: '100vh', color: 'white', padding: '10px', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ backgroundColor: gameState === 'playing' ? currentBg : '#0d0b14', minHeight: '100vh', color: 'white', padding: '10px', display: 'flex', flexDirection: 'column', transition: 'background 0.5s ease' }}>
       
       {/* LOBBY UI */}
       {gameState === 'lobby' && (
@@ -296,7 +334,7 @@ export default function MatatuGame() {
 
       {/* CONFIRM MODAL */}
       {showConfirm && selectedLeague && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 50 }}>
           <div style={{ background: '#1e1b2e', padding: '30px', borderRadius: '16px', textAlign: 'center' }}>
             <h3>Enter League {selectedLeague.league_number}?</h3>
             <p>Cost: {selectedLeague.entry_fee.toLocaleString()} UGX</p>
@@ -308,82 +346,117 @@ export default function MatatuGame() {
 
       {/* GAME ARENA */}
       {gameState === 'playing' && (
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative' }}>
           
+          {/* Direction & Penalty Indicators */}
+          <div style={{ position: 'absolute', top: '10px', left: '10px', zIndex: 10 }}>
+            {direction === -1 && <div style={{ background: 'rgba(168, 85, 247, 0.8)', padding: '5px 10px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 'bold' }}>🔄 Reversed</div>}
+            {drawPenalty > 0 && <div style={{ background: 'rgba(239, 68, 68, 0.9)', padding: '5px 10px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 'bold', marginTop: '5px' }}>🚨 Draw {drawPenalty}!</div>}
+          </div>
+
           {/* Top Bots */}
-          <div style={{ display: 'flex', justifyContent: 'space-around', marginBottom: '20px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-around', marginBottom: '20px', marginTop: '30px' }}>
             {[1, 2, 3, 4].map(idx => (
-              <div key={idx} style={{ textAlign: 'center', opacity: currentTurn === idx ? 1 : 0.5 }}>
+              <div key={idx} style={{ textAlign: 'center', opacity: currentTurn === idx ? 1 : 0.5, transform: currentTurn === idx ? 'scale(1.1)' : 'scale(1)', transition: '0.3s' }}>
                 <div style={{ width: '40px', height: '60px', background: '#1e1b2e', border: '1px solid #333', borderRadius: '4px', margin: '0 auto 5px auto', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
                   {hands[idx]?.length || 0}
                 </div>
-                {/* 🚨 RENDERS REAL NAMES HERE */}
                 <span style={{ fontSize: '0.7rem', color: '#fbbf24', fontWeight: 'bold' }}>{botNames[idx - 1]}</span>
               </div>
             ))}
           </div>
 
           {/* Center Play Area */}
-          <div style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '20px' }}>
-            <div onClick={drawCard} style={{ width: '70px', height: '100px', background: '#1e1b2e', border: '2px dashed #a855f7', borderRadius: '8px', display: 'flex', justifyContent: 'center', alignItems: 'center', cursor: 'pointer' }}>
-              <span style={{ fontSize: '0.8rem', color: '#a855f7' }}>Draw</span>
+          <div style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '30px' }}>
+            
+            {/* The Draw Pile Stack */}
+            <div onClick={drawCard} style={{ position: 'relative', width: '70px', height: '100px', cursor: 'pointer' }}>
+              {/* Stack effect */}
+              <div style={{ position: 'absolute', top: '2px', left: '2px', width: '100%', height: '100%', background: '#1e1b2e', borderRadius: '6px', border: '1px solid #333' }}></div>
+              <div style={{ position: 'absolute', top: '4px', left: '4px', width: '100%', height: '100%', background: '#1e1b2e', borderRadius: '6px', border: '1px solid #333' }}></div>
+              
+              {/* Top card */}
+              <div style={{ position: 'absolute', top: '6px', left: '6px', width: '100%', height: '100%', background: 'linear-gradient(135deg, #a855f7, #4c1d95)', borderRadius: '6px', border: '2px solid #fff', display: 'flex', justifyContent: 'center', alignItems: 'center', boxShadow: '2px 2px 5px rgba(0,0,0,0.5)' }}>
+                <span style={{ fontSize: '0.7rem', color: 'white', fontWeight: 'bold' }}>DRAW</span>
+              </div>
             </div>
             
+            {/* Discard Pile */}
             {discard.length > 0 && (
-              <div style={{ width: '70px', height: '100px', background: 'white', color: discard[discard.length - 1].suit === '♥' || discard[discard.length - 1].suit === '♦' ? 'red' : 'black', borderRadius: '8px', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', boxShadow: '0 4px 10px rgba(0,0,0,0.5)' }}>
-                <span style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{discard[discard.length - 1].rank}</span>
-                <span style={{ fontSize: '2rem' }}>{discard[discard.length - 1].suit}</span>
+              <div style={{ width: '70px', height: '100px', background: discard[discard.length - 1].rank === 'JOKER' ? 'linear-gradient(45deg, #000, #a855f7)' : 'white', color: discard[discard.length - 1].suit === '♥' || discard[discard.length - 1].suit === '♦' ? 'red' : 'black', borderRadius: '6px', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', boxShadow: '0 4px 10px rgba(0,0,0,0.5)', border: '1px solid #ccc', position: 'relative' }}>
+                {discard[discard.length - 1].rank === 'JOKER' ? (
+                  <span style={{ fontSize: '2rem', color: 'white' }}>🃏</span>
+                ) : (
+                  <>
+                    <span style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{discard[discard.length - 1].rank}</span>
+                    <span style={{ fontSize: '2rem' }}>{discard[discard.length - 1].suit}</span>
+                  </>
+                )}
+                {/* Suit Indicator */}
+                <div style={{ position: 'absolute', bottom: '2px', right: '4px', fontSize: '0.8rem', fontWeight: 'bold' }}>
+                  {cutSuit}
+                </div>
               </div>
             )}
           </div>
 
           {/* User Hand */}
-          <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '20px', opacity: currentTurn === 0 ? 1 : 0.5 }}>
+          <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '20px', opacity: currentTurn === 0 ? 1 : 0.6 }}>
             {hands[0]?.map(card => (
               <div 
                 key={card.id} 
                 onClick={() => handlePlayCard(card, 0)}
                 style={{ 
-                  minWidth: '60px', height: '90px', background: 'white', 
+                  minWidth: '60px', height: '90px', 
+                  background: card.rank === 'JOKER' ? 'linear-gradient(45deg, #000, #a855f7)' : 'white', 
                   color: card.suit === '♥' || card.suit === '♦' ? 'red' : 'black', 
                   borderRadius: '8px', display: 'flex', flexDirection: 'column', 
                   justifyContent: 'center', alignItems: 'center', cursor: 'pointer',
-                  border: isValidMove(card, discard[discard.length - 1]) ? '3px solid #10b981' : '1px solid #ccc'
+                  border: isValidMove(card, discard[discard.length - 1]) ? '3px solid #10b981' : '1px solid #ccc',
+                  boxShadow: '2px 2px 5px rgba(0,0,0,0.3)'
                 }}
               >
-                <span style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>{card.rank}</span>
-                <span style={{ fontSize: '1.5rem' }}>{card.suit}</span>
+                {card.rank === 'JOKER' ? (
+                  <span style={{ fontSize: '2rem', color: 'white' }}>🃏</span>
+                ) : (
+                  <>
+                    <span style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>{card.rank}</span>
+                    <span style={{ fontSize: '1.5rem' }}>{card.suit}</span>
+                  </>
+                )}
               </div>
             ))}
           </div>
           
-          {errorMsg && <div style={{ color: '#ef4444', textAlign: 'center', marginBottom: '10px' }}>{errorMsg}</div>}
-          <div style={{ textAlign: 'center', fontSize: '0.8rem', color: '#9ca3af' }}>Cut Suit: {cutSuit}</div>
+          {errorMsg && <div style={{ color: '#ef4444', textAlign: 'center', marginBottom: '10px', background: 'rgba(0,0,0,0.5)', padding: '5px', borderRadius: '5px' }}>{errorMsg}</div>}
         </div>
       )}
 
       {/* GAME OVER MODAL */}
       {gameState === 'gameover' && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.9)', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-          <div style={{ background: '#1e1b2e', padding: '30px', borderRadius: '16px', textAlign: 'center' }}>
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.9)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 50 }}>
+          <div style={{ background: '#1e1b2e', padding: '30px', borderRadius: '16px', textAlign: 'center', border: '2px solid #fbbf24' }}>
             <h2 style={{ color: winnerMsg === "YOU WON!" ? '#fbbf24' : '#ef4444', fontSize: '2rem' }}>{winnerMsg}</h2>
-            <button onClick={() => window.location.reload()} style={{ marginTop: '20px', padding: '10px 20px', background: '#a855f7', color: 'white', border: 'none', borderRadius: '8px' }}>Return to Lobby</button>
+            <button onClick={() => window.location.reload()} style={{ marginTop: '20px', padding: '12px 30px', background: '#a855f7', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold' }}>Return to Lobby</button>
           </div>
         </div>
       )}
 
       {/* SUIT PICKER MODAL */}
       {showSuitPicker && (
-         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-            <div style={{ background: '#1e1b2e', padding: '20px', borderRadius: '16px', display: 'flex', gap: '15px' }}>
-              {SUITS.map(suit => (
-                 <div key={suit} onClick={() => selectSuit(suit)} style={{ width: '50px', height: '50px', background: 'white', borderRadius: '8px', display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '2rem', color: suit === '♥' || suit === '♦' ? 'red' : 'black', cursor: 'pointer' }}>
-                   {suit}
-                 </div>
-              ))}
+         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 50 }}>
+            <div style={{ background: '#1e1b2e', padding: '20px', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <h3 style={{ marginTop: 0, marginBottom: '15px', color: 'white' }}>Choose Next Suit</h3>
+              <div style={{ display: 'flex', gap: '15px' }}>
+                {SUITS.map(suit => (
+                   <div key={suit} onClick={() => selectSuit(suit)} style={{ width: '50px', height: '50px', background: 'white', borderRadius: '8px', display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '2rem', color: suit === '♥' || suit === '♦' ? 'red' : 'black', cursor: 'pointer' }}>
+                     {suit}
+                   </div>
+                ))}
+              </div>
             </div>
          </div>
       )}
     </div>
   );
-                        }
+}
