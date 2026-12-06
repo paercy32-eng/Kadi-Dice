@@ -9,6 +9,9 @@ export default function Dashboard() {
   const [userName, setUserName] = useState('Player');
   const [loading, setLoading] = useState(true);
   
+  // 🚨 Custom Notification State
+  const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' } | null>(null);
+  
   const supabase = createClient();
   const router = useRouter();
 
@@ -20,25 +23,25 @@ export default function Dashboard() {
         return;
       }
 
-      // 1. Fetch profile
       const { data, error } = await supabase
         .from('profiles')
         .select('full_name, balance')
         .eq('id', user.id)
-        .maybeSingle(); // Use maybeSingle so it doesn't crash if no row is found
+        .maybeSingle();
         
-      // 🚨 DEBUGGING: Show exactly what is happening
       if (error) {
-        alert(`Database Error: ${error.message}\n\nUser ID: ${user.id}`);
+        setToast({ message: `Error: ${error.message}`, type: 'error' });
       } else if (!data) {
-        alert(`No profile found for User ID: ${user.id}\nEmail: ${user.email}`);
+        setToast({ message: `No profile found.`, type: 'error' });
       } else {
-        alert(`Success! Logged in as: ${data.full_name}\nBalance: ${data.balance}`);
         setProfile(data);
         setUserName(data.full_name || user.user_metadata?.full_name || 'Player');
       }
       
       setLoading(false);
+
+      // Auto-hide toast after 3 seconds
+      setTimeout(() => setToast(null), 3000);
     };
     
     fetchProfile();
@@ -52,8 +55,37 @@ export default function Dashboard() {
   if (loading) return <div style={{ color: '#a855f7', padding: '50px', textAlign: 'center', backgroundColor: '#0d0b14', minHeight: '100vh' }}>Loading...</div>;
 
   return (
-    <div style={{ backgroundColor: '#0d0b14', minHeight: '100vh', color: 'white', padding: '20px', paddingBottom: '40px' }}>
+    <div style={{ backgroundColor: '#0d0b14', minHeight: '100vh', color: 'white', padding: '20px', paddingBottom: '40px', position: 'relative', overflow: 'hidden' }}>
       
+      {/* 🚨 CUSTOM TOAST NOTIFICATION */}
+      {toast && (
+        <div style={{
+          position: 'fixed',
+          top: '20px',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          backgroundColor: toast.type === 'success' ? 'rgba(16, 185, 129, 0.95)' : 'rgba(239, 68, 68, 0.95)',
+          color: 'white',
+          padding: '12px 24px',
+          borderRadius: '30px',
+          fontWeight: 'bold',
+          fontSize: '0.9rem',
+          boxShadow: '0 4px 15px rgba(0,0,0,0.3)',
+          zIndex: 9999,
+          animation: 'slideDown 0.3s ease-out',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px'
+        }}>
+          {toast.type === 'success' ? (
+             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          ) : (
+             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          )}
+          {toast.message}
+        </div>
+      )}
+
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
         <div>
@@ -166,6 +198,13 @@ export default function Dashboard() {
 
       </div>
 
+      {/* Styles for the toast animation */}
+      <style>{`
+        @keyframes slideDown {
+          from { opacity: 0; transform: translate(-50%, -20px); }
+          to { opacity: 1; transform: translate(-50%, 0); }
+        }
+      `}</style>
     </div>
   );
-                        }
+            }
