@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 
 export default function Dashboard() {
   const [profile, setProfile] = useState<any>(null);
+  const [userName, setUserName] = useState('Player');
   const [loading, setLoading] = useState(true);
   
   const supabase = createClient();
@@ -19,13 +20,19 @@ export default function Dashboard() {
         return;
       }
 
+      // 🚨 Fetch profile AND check Auth metadata for the name
       const { data } = await supabase
         .from('profiles')
         .select('full_name, balance')
         .eq('id', user.id)
         .single();
         
-      if (data) setProfile(data);
+      if (data) {
+        setProfile(data);
+        // If the DB name is empty, try the Auth metadata, then fallback to 'Player'
+        const nameToDisplay = data.full_name || user.user_metadata?.full_name || 'Player';
+        setUserName(nameToDisplay);
+      }
       setLoading(false);
     };
     
@@ -47,7 +54,7 @@ export default function Dashboard() {
         <div>
           <p style={{ color: '#9ca3af', fontSize: '0.8rem', margin: 0 }}>Welcome back,</p>
           <h2 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.5rem', margin: 0, color: '#fff' }}>
-            {profile?.full_name || 'Player'}
+            {userName}
           </h2>
         </div>
         <button onClick={handleLogout} style={{ background: 'transparent', border: '1px solid #ef4444', color: '#ef4444', padding: '6px 12px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 'bold', cursor: 'pointer' }}>
@@ -125,21 +132,14 @@ export default function Dashboard() {
 
       </div>
 
-      {/* 🚨 NEW: Community & Support Section */}
+      {/* Community & Support Section */}
       <h3 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.3rem', marginBottom: '15px' }}>Community & Support</h3>
       
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
         
-        {/* Join Group */}
         <a 
-          href="https://t.me/+KyQ3Jwjh2aw1NWE0" 
-          target="_blank" 
-          rel="noopener noreferrer"
-          style={{ 
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-            background: '#1e1b2e', border: '1px solid #a855f7', borderRadius: '16px', 
-            padding: '20px', textDecoration: 'none', color: 'white'
-          }}
+          href="https://t.me/+KyQ3Jwjh2aw1NWE0" target="_blank" rel="noopener noreferrer"
+          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#1e1b2e', border: '1px solid #a855f7', borderRadius: '16px', padding: '20px', textDecoration: 'none', color: 'white' }}
         >
           <div style={{ width: '50px', height: '50px', borderRadius: '50%', background: 'rgba(168, 85, 247, 0.2)', display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '10px' }}>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="#a855f7"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
@@ -148,16 +148,9 @@ export default function Dashboard() {
           <span style={{ fontSize: '0.7rem', color: '#9ca3af', marginTop: '5px', textAlign: 'center' }}>Updates & Announcements</span>
         </a>
 
-        {/* Customer Service */}
         <a 
-          href="https://t.me/aaaaa565800" 
-          target="_blank" 
-          rel="noopener noreferrer"
-          style={{ 
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-            background: '#1e1b2e', border: '1px solid #fbbf24', borderRadius: '16px', 
-            padding: '20px', textDecoration: 'none', color: 'white'
-          }}
+          href="https://t.me/aaaaa565800" target="_blank" rel="noopener noreferrer"
+          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#1e1b2e', border: '1px solid #fbbf24', borderRadius: '16px', padding: '20px', textDecoration: 'none', color: 'white' }}
         >
           <div style={{ width: '50px', height: '50px', borderRadius: '50%', background: 'rgba(251, 191, 36, 0.2)', display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '10px' }}>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="#fbbf24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
