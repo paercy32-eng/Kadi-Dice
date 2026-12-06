@@ -22,9 +22,7 @@ type CardType = { suit: string; rank: string; id: string };
 
 const createDeck = () => {
   let deck: CardType[] = [];
-  // Standard cards
   SUITS.forEach(suit => RANKS.filter(r => r !== 'JOKER').forEach(rank => deck.push({ suit, rank, id: Math.random().toString() })));
-  // Add 2 Jokers
   deck.push({ suit: 'WILD', rank: 'JOKER', id: Math.random().toString() });
   deck.push({ suit: 'WILD', rank: 'JOKER', id: Math.random().toString() });
   return deck.sort(() => Math.random() - 0.5);
@@ -36,19 +34,17 @@ export default function MatatuGame() {
   const [userBalance, setUserBalance] = useState(0);
   const [loading, setLoading] = useState(true);
   
-  // Custom UI States
   const [errorMsg, setErrorMsg] = useState('');
   const [selectedLeague, setSelectedLeague] = useState<any>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   
-  // --- GAME ENGINE STATE ---
   const [gameState, setGameState] = useState<'lobby' | 'playing' | 'gameover'>('lobby');
   const [deck, setDeck] = useState<CardType[]>([]);
   const [discard, setDiscard] = useState<CardType[]>([]);
   const [hands, setHands] = useState<CardType[][]>([]); 
   const [botNames, setBotNames] = useState<string[]>([]);
   const [currentTurn, setCurrentTurn] = useState(0);
-  const [direction, setDirection] = useState(1); // 1 = normal, -1 = reversed
+  const [direction, setDirection] = useState(1); 
   const [cutSuit, setCutSuit] = useState('');
   const [drawPenalty, setDrawPenalty] = useState(0);
   const [winnerMsg, setWinnerMsg] = useState('');
@@ -56,10 +52,19 @@ export default function MatatuGame() {
 
   const supabase = createClient();
   const router = useRouter();
+
+  // --- AUDIO REFS ---
+  const playAudioRef = useRef<HTMLAudioElement | null>(null);
+  const drawAudioRef = useRef<HTMLAudioElement | null>(null);
+  const specialAudioRef = useRef<HTMLAudioElement | null>(null);
   const winAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    winAudioRef.current = new Audio('https://assets.mixkit.co/active_storage/sfx/2013/2013-preview.mp3');
+    // Initialize Sounds
+    playAudioRef.current = new Audio('https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3'); // Card swish
+    drawAudioRef.current = new Audio('https://assets.mixkit.co/active_storage/sfx/1114/1114-preview.mp3'); // Pop
+    specialAudioRef.current = new Audio('https://assets.mixkit.co/active_storage/sfx/2017/2017-preview.mp3'); // Buzzer
+    winAudioRef.current = new Audio('https://assets.mixkit.co/active_storage/sfx/2013/2013-preview.mp3'); // Victory chime
 
     const mediaQuery = window.matchMedia("(orientation: portrait)");
     const handleOrientationChange = (e: MediaQueryListEvent | MediaQueryList) => setIsPortrait(e.matches);
@@ -81,6 +86,13 @@ export default function MatatuGame() {
 
     return () => { if (mediaQuery.removeEventListener) mediaQuery.removeEventListener('change', handleOrientationChange); };
   }, [router, supabase]);
+
+  const playSound = (audioRef: React.RefObject<HTMLAudioElement | null>) => {
+    if (audioRef.current) {
+      audioRef.current.currentTime = 0;
+      audioRef.current.play().catch(e => console.log("Audio play blocked", e));
+    }
+  };
 
   const handlePlayClick = (league: any) => {
     setErrorMsg('');
@@ -125,13 +137,14 @@ export default function MatatuGame() {
       setDrawPenalty(0);
       setGameState('playing');
       setUserBalance(prev => prev - selectedLeague.entry_fee);
+      
+      playSound(playAudioRef);
 
     } catch (error: any) {
       setErrorMsg(error.message);
     }
   };
 
-  // --- GAME LOGIC ---
   const isValidMove = (card: CardType, topCard: CardType) => {
     if (card.rank === 'JOKER') return true;
     if (drawPenalty > 0) return card.rank === '2' || card.rank === '3' || card.rank === 'JOKER';
@@ -154,12 +167,18 @@ export default function MatatuGame() {
 
     setErrorMsg('');
     
+    // Play Sound
+    if (card.rank === '2' || card.rank === '3' || card.rank === '8' || card.rank === 'J' || card.rank === 'JOKER') {
+      playSound(specialAudioRef);
+    } else {
+      playSound(playAudioRef);
+    }
+
     const newHands = [...hands];
     newHands[playerIndex] = newHands[playerIndex].filter(c => c.id !== card.id);
     setHands(newHands);
     setDiscard(prev => [...prev, card]);
 
-    // Determine next turn based on card effect
     let step = 1;
     let newDirection = direction;
     let newPenalty = drawPenalty;
@@ -168,7 +187,7 @@ export default function MatatuGame() {
         newDirection = direction * -1;
         setDirection(newDirection);
     } else if (card.rank === '8') {
-        step = 2; // Skip next player
+        step = 2; 
     }
 
     if (card.rank === '2') newPenalty += 2;
@@ -203,6 +222,8 @@ export default function MatatuGame() {
   const drawCard = () => {
     if (currentTurn !== 0) return;
     
+    playSound(drawAudioRef);
+
     let currentDeck = [...deck];
     let currentDiscard = [...discard];
 
@@ -223,30 +244,27 @@ export default function MatatuGame() {
     setDeck(currentDeck);
     setDiscard(currentDiscard);
     setHands(newHands);
-    setDrawPenalty(0); // Reset penalty
-    setCurrentTurn((0 + direction + 5) % 5); // Pass turn
+    setDrawPenalty(0);
+    setCurrentTurn((0 + direction + 5) % 5);
   };
 
   const endGame = async (msg: string, winnerIndex: number) => {
     setWinnerMsg(msg);
     setGameState('gameover');
     
-    if (winnerIndex === 0 && winAudioRef.current) {
-      winAudioRef.current.play().catch(e => console.log("Audio play blocked", e));
-    }
-    
     if (winnerIndex === 0) {
-        const { data: { user } } = await supabase.auth.getUser();
-        await fetch('/api/play/matatu', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ leagueId: selectedLeague.id, userId: user?.id, action: 'win', prize: selectedLeague.final_prize })
-        });
-        setUserBalance(prev => prev + selectedLeague.final_prize);
+      playSound(winAudioRef);
+      
+      const { data: { user } } = await supabase.auth.getUser();
+      await fetch('/api/play/matatu', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ leagueId: selectedLeague.id, userId: user?.id, action: 'win', prize: selectedLeague.final_prize })
+      });
+      setUserBalance(prev => prev + selectedLeague.final_prize);
     }
   };
 
-  // --- BOT AI ---
   useEffect(() => {
     if (gameState === 'playing' && currentTurn > 0) {
       const timer = setTimeout(() => {
@@ -258,7 +276,8 @@ export default function MatatuGame() {
         if (validCards.length > 0) {
           handlePlayCard(validCards[0], currentTurn);
         } else {
-          // Bot must draw
+          playSound(drawAudioRef);
+          
           let currentDeck = [...deck];
           if (currentDeck.length < (drawPenalty > 0 ? drawPenalty : 1)) {
              const top = discard[discard.length - 1];
@@ -277,7 +296,7 @@ export default function MatatuGame() {
           setHands(newHands);
           setDrawPenalty(0);
           
-          let step = 1; // Normal turn advance
+          let step = 1; 
           let nextTurn = (currentTurn + (step * direction) + 5) % 5;
           setCurrentTurn(nextTurn);
         }
@@ -305,7 +324,6 @@ export default function MatatuGame() {
 
   const currentBg = selectedLeague ? LEAGUE_BACKGROUNDS[selectedLeague.league_number] : '#0d0b14';
 
-  // --- UI RENDERING ---
   return (
     <div style={{ backgroundColor: gameState === 'playing' ? currentBg : '#0d0b14', minHeight: '100vh', color: 'white', padding: '10px', display: 'flex', flexDirection: 'column', transition: 'background 0.5s ease' }}>
       
@@ -348,13 +366,11 @@ export default function MatatuGame() {
       {gameState === 'playing' && (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative' }}>
           
-          {/* Direction & Penalty Indicators */}
           <div style={{ position: 'absolute', top: '10px', left: '10px', zIndex: 10 }}>
             {direction === -1 && <div style={{ background: 'rgba(168, 85, 247, 0.8)', padding: '5px 10px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 'bold' }}>🔄 Reversed</div>}
             {drawPenalty > 0 && <div style={{ background: 'rgba(239, 68, 68, 0.9)', padding: '5px 10px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 'bold', marginTop: '5px' }}>🚨 Draw {drawPenalty}!</div>}
           </div>
 
-          {/* Top Bots */}
           <div style={{ display: 'flex', justifyContent: 'space-around', marginBottom: '20px', marginTop: '30px' }}>
             {[1, 2, 3, 4].map(idx => (
               <div key={idx} style={{ textAlign: 'center', opacity: currentTurn === idx ? 1 : 0.5, transform: currentTurn === idx ? 'scale(1.1)' : 'scale(1)', transition: '0.3s' }}>
@@ -366,22 +382,15 @@ export default function MatatuGame() {
             ))}
           </div>
 
-          {/* Center Play Area */}
           <div style={{ flex: 1, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '30px' }}>
-            
-            {/* The Draw Pile Stack */}
             <div onClick={drawCard} style={{ position: 'relative', width: '70px', height: '100px', cursor: 'pointer' }}>
-              {/* Stack effect */}
               <div style={{ position: 'absolute', top: '2px', left: '2px', width: '100%', height: '100%', background: '#1e1b2e', borderRadius: '6px', border: '1px solid #333' }}></div>
               <div style={{ position: 'absolute', top: '4px', left: '4px', width: '100%', height: '100%', background: '#1e1b2e', borderRadius: '6px', border: '1px solid #333' }}></div>
-              
-              {/* Top card */}
               <div style={{ position: 'absolute', top: '6px', left: '6px', width: '100%', height: '100%', background: 'linear-gradient(135deg, #a855f7, #4c1d95)', borderRadius: '6px', border: '2px solid #fff', display: 'flex', justifyContent: 'center', alignItems: 'center', boxShadow: '2px 2px 5px rgba(0,0,0,0.5)' }}>
                 <span style={{ fontSize: '0.7rem', color: 'white', fontWeight: 'bold' }}>DRAW</span>
               </div>
             </div>
             
-            {/* Discard Pile */}
             {discard.length > 0 && (
               <div style={{ width: '70px', height: '100px', background: discard[discard.length - 1].rank === 'JOKER' ? 'linear-gradient(45deg, #000, #a855f7)' : 'white', color: discard[discard.length - 1].suit === '♥' || discard[discard.length - 1].suit === '♦' ? 'red' : 'black', borderRadius: '6px', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', boxShadow: '0 4px 10px rgba(0,0,0,0.5)', border: '1px solid #ccc', position: 'relative' }}>
                 {discard[discard.length - 1].rank === 'JOKER' ? (
@@ -392,7 +401,6 @@ export default function MatatuGame() {
                     <span style={{ fontSize: '2rem' }}>{discard[discard.length - 1].suit}</span>
                   </>
                 )}
-                {/* Suit Indicator */}
                 <div style={{ position: 'absolute', bottom: '2px', right: '4px', fontSize: '0.8rem', fontWeight: 'bold' }}>
                   {cutSuit}
                 </div>
@@ -400,7 +408,6 @@ export default function MatatuGame() {
             )}
           </div>
 
-          {/* User Hand */}
           <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '20px', opacity: currentTurn === 0 ? 1 : 0.6 }}>
             {hands[0]?.map(card => (
               <div 
@@ -432,7 +439,6 @@ export default function MatatuGame() {
         </div>
       )}
 
-      {/* GAME OVER MODAL */}
       {gameState === 'gameover' && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.9)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 50 }}>
           <div style={{ background: '#1e1b2e', padding: '30px', borderRadius: '16px', textAlign: 'center', border: '2px solid #fbbf24' }}>
@@ -442,7 +448,6 @@ export default function MatatuGame() {
         </div>
       )}
 
-      {/* SUIT PICKER MODAL */}
       {showSuitPicker && (
          <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 50 }}>
             <div style={{ background: '#1e1b2e', padding: '20px', borderRadius: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
