@@ -20,25 +20,22 @@ export default function Dashboard() {
         return;
       }
 
-      // 🚨 FIX: Get name directly from Auth Metadata first
-      const authName = user.user_metadata?.full_name;
-      if (authName) {
-        setUserName(authName);
-      }
-
-      // Fetch balance from database
-      const { data } = await supabase
+      // 1. Fetch profile
+      const { data, error } = await supabase
         .from('profiles')
         .select('full_name, balance')
         .eq('id', user.id)
-        .single();
+        .maybeSingle(); // Use maybeSingle so it doesn't crash if no row is found
         
-      if (data) {
+      // 🚨 DEBUGGING: Show exactly what is happening
+      if (error) {
+        alert(`Database Error: ${error.message}\n\nUser ID: ${user.id}`);
+      } else if (!data) {
+        alert(`No profile found for User ID: ${user.id}\nEmail: ${user.email}`);
+      } else {
+        alert(`Success! Logged in as: ${data.full_name}\nBalance: ${data.balance}`);
         setProfile(data);
-        // If the database has a name, use it. Otherwise, keep the Auth name.
-        if (data.full_name && data.full_name.trim() !== '') {
-          setUserName(data.full_name);
-        }
+        setUserName(data.full_name || user.user_metadata?.full_name || 'Player');
       }
       
       setLoading(false);
@@ -171,4 +168,4 @@ export default function Dashboard() {
 
     </div>
   );
-}
+                        }
