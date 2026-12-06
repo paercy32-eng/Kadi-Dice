@@ -17,16 +17,18 @@ export async function POST(req: Request) {
 
     if (!transactionId) throw new Error("Missing transaction ID");
 
-    // 1. Ask PesaJet for the real status
+    // 1. Ask PesaJet for the status
     const payment = await pesajet.payments.get(transactionId);
+    const status = String(payment.status).toUpperCase();
 
-    // If it's not completed yet, just tell the frontend to keep waiting
-    if (payment.status !== 'COMPLETED') {
-      return NextResponse.json({ success: false, status: payment.status });
+    console.log(`Verifying ${transactionId}. Status: ${status}`);
+
+    // 2. Check if completed
+    if (status !== 'COMPLETED' && status !== 'SUCCESSFUL') {
+      return NextResponse.json({ success: false, status: status });
     }
 
-    // 2. It IS completed. Find the deposit in our database.
-    // We use .eq('status', 'pending') to ensure we only credit it ONCE.
+    // 3. Mark deposit as completed (only if it's still pending)
     const { data: deposit, error } = await supabaseAdmin
       .from('pending_deposits')
       .update({ status: 'completed' })
@@ -36,11 +38,11 @@ export async function POST(req: Request) {
       .single();
 
     if (error || !deposit) {
-      // If no row was updated, it means it was already credited.
+      // If no row updated, it was already processed
       return NextResponse.json({ success: true, message: 'Already processed' });
     }
 
-    // 3. Fetch the user's current balance
+    // 4. Fetch user profile
     const { data: profile } = await supabaseAdmin
       .from('profiles')
       .select('balance')
@@ -49,13 +51,13 @@ export async function POST(req: Request) {
 
     if (!profile) throw new Error("User not found");
 
-    // 4. Credit the EXACT amount they requested (excluding the 3.5% fee)
+    // 5. Credit the balance
     await supabaseAdmin
       .from('profiles')
       .update({ balance: Number(profile.balance) + Number(deposit.amount) })
       .eq('id', deposit.user_id);
 
-    // 5. Log the transaction for the history page
+    // 6. Log the transaction
     await supabaseAdmin
       .from('transactions')
       .insert({
@@ -68,6 +70,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: true, message: 'Deposit credited successfully' });
 
   } catch (error: any) {
+    console.error("Verify Error:", error.message);
     return NextResponse.json({ success: false, error: error.message }, { status: 400 });
   }
 }
