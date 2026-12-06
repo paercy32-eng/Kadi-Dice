@@ -17,20 +17,16 @@ export async function POST(req: Request) {
 
     if (!amount || amount < 500) throw new Error("Minimum deposit is 500 UGX.");
     
-    // 1. Calculate the 3.5% fee passed to the user
     const fee = amount * 0.035;
-    const totalPaid = Math.ceil(amount + fee); // Round up to nearest whole number
+    const totalPaid = Math.ceil(amount + fee);
 
-    // 2. Format phone & detect provider
     let formattedPhone = phone.trim();
     if (formattedPhone.startsWith('0')) formattedPhone = '+256' + formattedPhone.substring(1);
     
-    // Use PesaJet SDK utility for provider detection
     let provider = pesajet.utils.detectProvider(formattedPhone) || 'mtn'; 
 
     const reference = crypto.randomUUID();
 
-    // 3. Create the transaction on PesaJet
     const payment = await pesajet.payments.create({
       type: 'COLLECTION',
       amount: totalPaid,
@@ -41,14 +37,16 @@ export async function POST(req: Request) {
       description: 'Kadi & Dice Deposit'
     });
 
-    // 4. Save to database
-    await supabaseAdmin.from('pending_deposits').insert({
+    // Save PesaJet's transactionId to the DB
+    const { error: dbError } = await supabaseAdmin.from('pending_deposits').insert({
       user_id: userId,
-      amount: amount, // The amount to credit
-      total_paid: totalPaid, // The amount they are charged
-      txid: payment.transactionId, // Use PesaJet's ID
+      amount: amount, 
+      total_paid: totalPaid, 
+      txid: payment.transactionId, 
       status: 'pending'
     });
+
+    if (dbError) throw new Error("Failed to save deposit record: " + dbError.message);
 
     return NextResponse.json({ success: true, transactionId: payment.transactionId });
 
