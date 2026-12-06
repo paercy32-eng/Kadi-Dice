@@ -16,7 +16,6 @@ export default function DepositPage() {
   const router = useRouter();
   const pollingRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Clear polling if user leaves page
   useEffect(() => {
     return () => {
       if (pollingRef.current) clearInterval(pollingRef.current);
@@ -33,7 +32,6 @@ export default function DepositPage() {
       
       const data = await res.json();
       
-      // If the API confirms PesaJet says it's completed
       if (data.success) {
         if (pollingRef.current) clearInterval(pollingRef.current);
         setVerifying(false);
@@ -62,7 +60,6 @@ export default function DepositPage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Please log in first.");
 
-      // Call our deposit API to trigger PesaJet prompt
       const res = await fetch('/api/deposit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -74,11 +71,10 @@ export default function DepositPage() {
 
       const txId = data.transactionId;
 
-      setMessage('USSD Prompt sent! Please enter your PIN on your phone.');
+      setMessage('Please check your phone and enter your PIN.');
       setVerifying(true);
       setLoading(false);
 
-      // Start polling PesaJet every 3 seconds
       checkPaymentStatus(txId);
       pollingRef.current = setInterval(() => checkPaymentStatus(txId), 3000);
 
@@ -87,11 +83,6 @@ export default function DepositPage() {
       setLoading(false);
     }
   };
-
-  // Calculate the fee to show the user before they pay
-  const parsedAmount = Number(amount) || 0;
-  const fee = parsedAmount * 0.035;
-  const totalToPay = parsedAmount + fee;
 
   if (isSuccess) {
     return (
@@ -114,7 +105,6 @@ export default function DepositPage() {
   return (
     <div style={{ padding: '20px 15px', backgroundColor: '#0d0b14', minHeight: '100vh', color: 'white', display: 'flex', flexDirection: 'column' }}>
       
-      {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: '30px' }}>
         <button onClick={() => router.push('/dashboard')} style={{ background: 'none', border: 'none', color: '#a855f7', fontSize: '1.5rem', cursor: 'pointer', marginRight: '15px' }}>
           ←
@@ -122,7 +112,6 @@ export default function DepositPage() {
         <h1 style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.5rem', margin: 0 }}>Deposit Funds</h1>
       </div>
 
-      {/* Form Container */}
       <div style={{ background: '#1e1b2e', border: '1px solid #333', borderRadius: '15px', padding: '20px' }}>
         <form onSubmit={handleDeposit}>
           
@@ -131,7 +120,7 @@ export default function DepositPage() {
             type="number" 
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            placeholder="Min 500"
+            // 🚨 PLACEHOLDER REMOVED
             min="500"
             required
             disabled={verifying}
@@ -144,29 +133,10 @@ export default function DepositPage() {
             type="tel" 
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="e.g. 0771234567"
             required
             disabled={verifying}
             style={{ width: '100%', padding: '15px', borderRadius: '8px', border: '1px solid #333', background: '#0d0b14', color: '#fff', fontSize: '1rem', marginBottom: '20px' }}
           />
-
-          {/* Fee Breakdown */}
-          {parsedAmount > 0 && (
-            <div style={{ backgroundColor: '#0d0b14', borderRadius: '8px', padding: '15px', marginBottom: '20px', border: '1px dashed #a855f7' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#9ca3af', marginBottom: '8px' }}>
-                <span>Amount to Credit:</span>
-                <span>{parsedAmount.toLocaleString()} UGX</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#fbbf24', marginBottom: '8px' }}>
-                <span>Collection Fee (3.5%):</span>
-                <span>+{fee.toLocaleString()} UGX</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1rem', color: '#a855f7', fontWeight: 'bold', borderTop: '1px solid #333', paddingTop: '8px' }}>
-                <span>Total to Pay:</span>
-                <span>{totalToPay.toLocaleString()} UGX</span>
-              </div>
-            </div>
-          )}
 
           <button 
             type="submit" 
@@ -181,7 +151,6 @@ export default function DepositPage() {
           </button>
         </form>
 
-        {/* Status Message */}
         {message && (
           <div style={{ marginTop: '20px', padding: '15px', borderRadius: '8px', background: message.includes('Error') || message.includes('Minimum') ? 'rgba(239, 68, 68, 0.1)' : 'rgba(168, 85, 247, 0.1)', border: `1px solid ${message.includes('Error') || message.includes('Minimum') ? '#ef4444' : '#a855f7'}`, color: message.includes('Error') || message.includes('Minimum') ? '#ef4444' : '#a855f7', fontSize: '0.9rem', textAlign: 'center' }}>
             {verifying && (
