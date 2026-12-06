@@ -9,7 +9,7 @@ export default function Dashboard() {
   const [userName, setUserName] = useState('Player');
   const [loading, setLoading] = useState(true);
   
-  // 🚨 Custom Notification State
+  // Custom Notification State
   const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' } | null>(null);
   
   const supabase = createClient();
@@ -57,7 +57,7 @@ export default function Dashboard() {
   return (
     <div style={{ backgroundColor: '#0d0b14', minHeight: '100vh', color: 'white', padding: '20px', paddingBottom: '40px', position: 'relative', overflow: 'hidden' }}>
       
-      {/* 🚨 CUSTOM TOAST NOTIFICATION */}
+      {/* CUSTOM TOAST NOTIFICATION */}
       {toast && (
         <div style={{
           position: 'fixed',
@@ -122,6 +122,15 @@ export default function Dashboard() {
           <button onClick={() => router.push('/deposit')} style={{ background: '#a855f7', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', flex: 1 }}>Recharge</button>
           <button onClick={() => router.push('/withdraw')} style={{ background: 'transparent', color: '#a855f7', border: '1px solid #a855f7', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', flex: 1 }}>Withdraw</button>
         </div>
+
+        {/* 🚨 NEW: Transaction History Button */}
+        <button 
+          onClick={() => router.push('/history')} 
+          style={{ width: '100%', marginTop: '15px', padding: '12px', borderRadius: '8px', border: '1px solid #333', background: 'transparent', color: '#9ca3af', fontWeight: 'bold', fontSize: '0.9rem', cursor: 'pointer', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          View Transaction History
+        </button>
       </div>
 
       {/* Games */}
@@ -207,4 +216,4 @@ export default function Dashboard() {
       `}</style>
     </div>
   );
-            }
+        }
