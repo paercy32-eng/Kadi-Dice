@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { useRouter } from 'next/navigation';
 
 // --- CARD TYPES & HELPERS ---
 const SUITS = ['♠', '♥', '♦', '♣'];
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+const BOT_NAMES = ['Alex', 'Sarah', 'John', 'Emma', 'David', 'Lisa', 'Michael', 'Chloe'];
 
 type CardType = { suit: string; rank: string; id: string };
 
@@ -14,13 +15,6 @@ const createDeck = () => {
   let deck: CardType[] = [];
   SUITS.forEach(suit => RANKS.forEach(rank => deck.push({ suit, rank, id: Math.random().toString() })));
   return deck.sort(() => Math.random() - 0.5);
-};
-
-const getCardValue = (rank: string) => {
-  if (rank === 'A') return 15;
-  if (['K', 'Q', 'J'].includes(rank)) return 10; // Simplified values
-  if (rank === '2') return 20;
-  return parseInt(rank);
 };
 
 export default function MatatuGame() {
@@ -39,17 +33,21 @@ export default function MatatuGame() {
   const [deck, setDeck] = useState<CardType[]>([]);
   const [discard, setDiscard] = useState<CardType[]>([]);
   const [hands, setHands] = useState<CardType[][]>([]); // [0] = User, [1-4] = Bots
+  const [botNames, setBotNames] = useState<string[]>([]);
   const [currentTurn, setCurrentTurn] = useState(0);
   const [cutSuit, setCutSuit] = useState('');
   const [drawPenalty, setDrawPenalty] = useState(0);
   const [winnerMsg, setWinnerMsg] = useState('');
   const [showSuitPicker, setShowSuitPicker] = useState(false);
-  const [pendingAce, setPendingAce] = useState<CardType | null>(null);
 
   const supabase = createClient();
   const router = useRouter();
+  const winAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
+    // Initialize Win Sound
+    winAudioRef.current = new Audio('https://assets.mixkit.co/active_storage/sfx/2013/2013-preview.mp3');
+
     const mediaQuery = window.matchMedia("(orientation: portrait)");
     const handleOrientationChange = (e: MediaQueryListEvent | MediaQueryList) => setIsPortrait(e.matches);
     handleOrientationChange(mediaQuery);
@@ -85,8 +83,8 @@ export default function MatatuGame() {
     setShowConfirm(false);
     if (!selectedLeague) return;
 
-    // Deduct entry fee via API
     try {
+      // 1. Deduct Fee via API (Only happens when Confirm is clicked)
       const { data: { user } } = await supabase.auth.getUser();
       const res = await fetch('/api/play/matatu', {
         method: 'POST',
@@ -96,7 +94,7 @@ export default function MatatuGame() {
       const data = await res.json();
       if (!data.success) throw new Error(data.error);
 
-      // Setup Game
+      // 2. Setup Game & Deal Cards
       const newDeck = createDeck();
       const newHands = [];
       for (let i = 0; i < 5; i++) {
@@ -104,8 +102,12 @@ export default function MatatuGame() {
       }
       const firstDiscard = newDeck.pop()!;
       
+      // 3. Pick Random Bot Names
+      const shuffledNames = [...BOT_NAMES].sort(() => 0.5 - Math.random()).slice(0, 4);
+
       setDeck(newDeck);
       setHands(newHands);
+      setBotNames(shuffledNames);
       setDiscard([firstDiscard]);
       setCutSuit(firstDiscard.suit);
       setCurrentTurn(0);
@@ -120,11 +122,11 @@ export default function MatatuGame() {
 
   // --- GAME LOGIC ---
   const isValidMove = (card: CardType, topCard: CardType) => {
-    if (drawPenalty > 0) return card.rank === '2'; // Only 2s can be played against a 2
-    if (card.suit === 'A') return true; // Ace is always playable
+    if (drawPenalty > 0) return card.rank === '2'; 
+    if (card.suit === 'A' || card.rank === 'A') return true; 
     if (card.suit === topCard.suit) return true;
     if (card.rank === topCard.rank) return true;
-    if (card.rank === '7' && card.suit === cutSuit) return true; // Cut card
+    if (card.rank === '7' && card.suit === cutSuit) return true; 
     return false;
   };
 
@@ -140,41 +142,33 @@ export default function MatatuGame() {
 
     setErrorMsg('');
     
-    // Remove from hand
     const newHands = [...hands];
     newHands[playerIndex] = newHands[playerIndex].filter(c => c.id !== card.id);
     setHands(newHands);
-
-    // Add to discard
     setDiscard(prev => [...prev, card]);
 
-    // Handle Special Cards
     let nextTurn = (currentTurn + 1) % 5;
     let extraTurn = false;
 
     if (card.rank === 'A') {
         if (playerIndex === 0) {
-            setPendingAce(card);
             setShowSuitPicker(true);
-            return; // Wait for user to pick suit
+            return; 
         } else {
-            // Bot picks a random suit
-            setCutSuit(SUITS[Math.floor(Math.random() * 4)]);
+            setCutSuit(SUITS[Math.floor(Math.random() * 4)]); 
         }
     }
 
     if (card.rank === '2') setDrawPenalty(prev => prev + 2);
     if (card.rank === '8' || card.rank === 'J') extraTurn = true;
     
-    // Check for Cut
     if (card.rank === '7' && card.suit === cutSuit) {
-        endGame("CUT! Round Ended");
+        endGame("CUT! Round Ended", playerIndex);
         return;
     }
 
-    // Check Win
     if (newHands[playerIndex].length === 0) {
-        endGame(playerIndex === 0 ? "YOU WON!" : `Bot ${playerIndex} Won!`);
+        endGame(playerIndex === 0 ? "YOU WON!" : `${botNames[playerIndex - 1]} Won!`, playerIndex);
         return;
     }
 
@@ -187,18 +181,16 @@ export default function MatatuGame() {
     let currentDeck = [...deck];
     let currentDiscard = [...discard];
 
-    // RESHUFFLE MECHANIC
     if (currentDeck.length === 0) {
       const topCard = currentDiscard.pop()!;
-      currentDeck = currentDiscard.sort(() => Math.random() - 0.5); // Reshuffle
-      currentDiscard = [topCard]; // Keep top card
+      currentDeck = currentDiscard.sort(() => Math.random() - 0.5); 
+      currentDiscard = [topCard]; 
     }
 
     const drawnCard = currentDeck.pop()!;
     const newHands = [...hands];
     newHands[0].push(drawnCard);
     
-    // If draw penalty, apply it
     if (drawPenalty > 0) {
       for(let i=0; i<drawPenalty-1; i++) newHands[0].push(currentDeck.pop()!);
       setDrawPenalty(0);
@@ -207,15 +199,18 @@ export default function MatatuGame() {
     setDeck(currentDeck);
     setDiscard(currentDiscard);
     setHands(newHands);
-    setCurrentTurn(1); // Pass turn
+    setCurrentTurn(1); 
   };
 
-  const endGame = async (msg: string) => {
+  const endGame = async (msg: string, winnerIndex: number) => {
     setWinnerMsg(msg);
     setGameState('gameover');
     
-    // If user won, call API to pay out
-    if (msg === "YOU WON!") {
+    if (winnerIndex === 0 && winAudioRef.current) {
+      winAudioRef.current.play().catch(e => console.log("Audio play blocked", e));
+    }
+    
+    if (winnerIndex === 0) {
         const { data: { user } } = await supabase.auth.getUser();
         await fetch('/api/play/matatu', {
             method: 'POST',
@@ -236,10 +231,8 @@ export default function MatatuGame() {
         const validCards = botHand.filter(c => isValidMove(c, topCard));
         
         if (validCards.length > 0) {
-          // Play a random valid card
           handlePlayCard(validCards[0], currentTurn);
         } else {
-          // Bot draws
           let currentDeck = [...deck];
           if (currentDeck.length === 0) {
              const top = discard[discard.length - 1];
@@ -252,7 +245,7 @@ export default function MatatuGame() {
           setHands(newHands);
           setCurrentTurn((currentTurn + 1) % 5);
         }
-      }, 1500); // 1.5s delay for realism
+      }, 1500); 
       return () => clearTimeout(timer);
     }
   }, [currentTurn, gameState, hands, deck, discard]);
@@ -260,8 +253,12 @@ export default function MatatuGame() {
   const selectSuit = (suit: string) => {
     setCutSuit(suit);
     setShowSuitPicker(false);
-    setPendingAce(null);
-    setCurrentTurn(1); // Pass to next after playing Ace
+    
+    if (hands[0].length === 0) {
+        endGame("YOU WON!", 0);
+    } else {
+        setCurrentTurn(1); 
+    }
   };
 
   if (isPortrait) {
@@ -320,7 +317,8 @@ export default function MatatuGame() {
                 <div style={{ width: '40px', height: '60px', background: '#1e1b2e', border: '1px solid #333', borderRadius: '4px', margin: '0 auto 5px auto', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
                   {hands[idx]?.length || 0}
                 </div>
-                <span style={{ fontSize: '0.7rem' }}>Bot {idx}</span>
+                {/* 🚨 RENDERS REAL NAMES HERE */}
+                <span style={{ fontSize: '0.7rem', color: '#fbbf24', fontWeight: 'bold' }}>{botNames[idx - 1]}</span>
               </div>
             ))}
           </div>
@@ -388,4 +386,4 @@ export default function MatatuGame() {
       )}
     </div>
   );
-}
+                        }
